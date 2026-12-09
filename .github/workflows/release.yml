@@ -1,63 +1,81 @@
-name: Build and Release Wheels
+name: Release
+
+# Builds wheels for Linux (manylinux_2_28 x86_64 and aarch64), macOS (arm64 and
+# x86_64), Windows (x64) and the sdist; installs each wheel on its own OS
+# and imports `pyweatherenriched`; then publishes to PyPI and attaches the files to the
+# GitHub release.
+#
+# Runs on version tags (v*), by hand, and on pull requests that change this file
+# (build and smoke only). Publishing runs on tags, or by hand with publish=true,
+# and needs ONE of:
+#   - a PYPI_API_TOKEN (or PYPI_TOKEN) repository secret, or
+#   - a PyPI trusted publisher for this repo, workflow `release.yml` and
+#     environment `pypi`, plus the repository variable PYPI_TRUSTED_PUBLISHING=true.
+# Without either, the publish job stops after printing what is missing and the
+# wheels stay downloadable as run artifacts.
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
+  pull_request:
+    paths: ['.github/workflows/release.yml']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to PyPI
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        target: [x86_64, aarch64]
+        include:
+          - {runner: ubuntu-latest, target: x86_64}
+          - {runner: ubuntu-24.04-arm, target: aarch64}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.10'
-      - name: Build wheels
-        uses: PyO3/maturin-action@v1
-        env:
-          # ring (a rustls dependency) hand-writes aarch64 assembly that
-          # needs __ARM_ARCH defined; the manylinux cross-gcc doesn't set
-          # it by default when cross-compiling from x86_64 to aarch64.
-          CFLAGS_aarch64_unknown_linux_gnu: -D__ARM_ARCH=8
+      - uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
-          args: --release --out dist
-          manylinux: auto
-      - name: Upload wheels
-        uses: actions/upload-artifact@v4
+          manylinux: '2_28'
+          args: --release --out dist --interpreter 3.10
+      - uses: actions/upload-artifact@v4
         with:
-          name: wheels-linux-${{ matrix.target }}
-          path: dist
+          name: dist-linux-${{ matrix.target }}
+          path: dist/*.whl
 
   macos:
-    runs-on: macos-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
+      fail-fast: false
       matrix:
-        target: [x86_64, aarch64]
+        include:
+          - {runner: macos-15, target: aarch64-apple-darwin}
+          - {runner: macos-15-intel, target: x86_64-apple-darwin}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
-      - name: Build wheels
-        uses: PyO3/maturin-action@v1
+          python-version: |
+            3.10
+      - uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
-          args: --release --out dist
-      - name: Upload wheels
-        uses: actions/upload-artifact@v4
+          args: --release --out dist --interpreter 3.10
+      - uses: actions/upload-artifact@v4
         with:
-          name: wheels-macos-${{ matrix.target }}
-          path: dist
+          name: dist-macos-${{ matrix.target }}
+          path: dist/*.whl
 
   windows:
     runs-on: windows-latest
@@ -65,62 +83,102 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          python-version: |
+            3.10
           architecture: x64
-      - name: Build wheels
-        uses: PyO3/maturin-action@v1
+      - uses: PyO3/maturin-action@v1
         with:
           target: x64
-          args: --release --out dist
-      - name: Upload wheels
-        uses: actions/upload-artifact@v4
+          args: --release --out dist --interpreter 3.10
+      - uses: actions/upload-artifact@v4
         with:
-          name: wheels-windows
-          path: dist
+          name: dist-windows-x64
+          path: dist/*.whl
 
   sdist:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build sdist
-        uses: PyO3/maturin-action@v1
+      - uses: PyO3/maturin-action@v1
         with:
           command: sdist
           args: --out dist
       - uses: actions/upload-artifact@v4
         with:
-          name: wheels-sdist
+          name: dist-sdist
+          path: dist/*.tar.gz
+
+  smoke:
+    needs: [linux, macos, windows]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
+        python: ['3.10', '3.14']
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v4
+        with:
           path: dist
+          pattern: dist-*
+          merge-multiple: true
+      - name: Install the wheel built for this platform, then its dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --no-index --find-links dist --only-binary :all: --no-deps pyweatherenriched
+          python -m pip install --find-links dist pyweatherenriched
+      - name: Import
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: python -c "import pyweatherenriched; print('pyweatherenriched', getattr(pyweatherenriched, '__version__', ''))"
 
   publish:
-    needs: [linux, macos, windows, sdist]
+    needs: [smoke, sdist]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
-
+    environment: pypi
+    permissions:
+      id-token: write
+    env:
+      TOKEN: ${{ secrets.PYPI_API_TOKEN || secrets.PYPI_TOKEN }}
+      TRUSTED: ${{ vars.PYPI_TRUSTED_PUBLISHING }}
     steps:
-      - name: Download all wheels
-        uses: actions/download-artifact@v4
-        with:
-          path: wheels
-
-      - name: Flatten wheels directory
+      - name: Check a publishing method is configured
+        id: gate
         run: |
-          mkdir -p flat_wheels
-          find wheels -type f \( -name "*.whl" -o -name "*.tar.gz" \) -exec cp {} flat_wheels/ \;
-          ls -la flat_wheels/
-
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+          if [ -n "$TOKEN" ] || [ "$TRUSTED" = "true" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Not publishing: add a PYPI_API_TOKEN secret, or configure a PyPI trusted publisher (workflow release.yml, environment pypi) and set PYPI_TRUSTED_PUBLISHING=true."
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.gate.outputs.ok == 'true'
         with:
-          packages-dir: flat_wheels/
+          path: dist
+          pattern: dist-*
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        if: steps.gate.outputs.ok == 'true'
+        with:
+          password: ${{ env.TOKEN }}
           skip-existing: true
-          password: ${{ secrets.PYPI_API_TOKEN }}
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+  github-release:
+    needs: [smoke, sdist]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          files: flat_wheels/*
-          draft: false
-          prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          path: dist
+          pattern: dist-*
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
