@@ -1,6 +1,6 @@
 # Production Readiness Assessment: PyWeatherEnriched
 
-**Repository:** /Users/georgimullassery/Desktop/Projects/PyWeatherEnriched
+**Repository:** https://github.com/Mullassery/PyWeatherEnriched
 **Assessment Date:** 2026-10-27T06:21:20Z
 **Assessment Type:** Read-only audit (no source code modifications)
 

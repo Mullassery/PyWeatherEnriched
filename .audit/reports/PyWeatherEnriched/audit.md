@@ -1,7 +1,7 @@
 # Audit Report: PyWeatherEnriched
 
 **Audit Date:** 2026-10-26  
-**Repository Path:** `/Users/georgimullassery/Desktop/Projects/PyWeatherEnriched`  
+**Repository Path:** `https://github.com/Mullassery/PyWeatherEnriched`  
 **Audit Type:** Read-only systems design audit  
 **Version:** 0.7.2 (`Cargo.toml`, published wheels); README still says 0.7.0  
 **Branch:** `master`  

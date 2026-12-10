@@ -10,7 +10,7 @@
 
 ### Wheel Details
 - **File:** `pyweatherenriched-0.4.0-cp310-abi3-macosx_11_0_arm64.whl`
-- **Location:** `/Users/georgimullassery/PyWeatherEnriched/target/wheels/`
+- **Location:** `https://github.com/Mullassery/PyWeatherEnriched/blob/main/target/wheels/`
 - **Python:** 3.10+ (ABI3 for broad compatibility)
 - **Size:** ~2-5 MB
 - **Build Status:** ✅ Success (20 warnings, all non-critical)

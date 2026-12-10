@@ -74,7 +74,7 @@
 - PyRoboReplay (Jul 24) ✅ v2.8.0 on PyPI
 
 ### TIER 3: MEDIUM PRIORITY (2 Projects)
-- PYStreamAI (Jul 27) ✅ Early phase infrastructure
+- PyStreamAI (Jul 27) ✅ Early phase infrastructure
 - Additional ML projects (Jul dates) ✅ In development
 
 ### TIER 4: INFRASTRUCTURE & STABLE (8 Projects)
