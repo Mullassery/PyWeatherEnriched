@@ -54,7 +54,11 @@ dev = [
     # PYSEC-2026-3447 (fixed in 83.0.0). Pin the floor so the audit job's
     # `pip install -e ".[dev]"` upgrades it before pip-audit scans.
     "setuptools>=83.0.0",
+    "jsonschema>=4.0",  # validates PAIF output in the tests
 ]
+
+[project.scripts]
+pyweatherenriched = "pyweatherenriched.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/Mullassery/PyWeatherEnriched"

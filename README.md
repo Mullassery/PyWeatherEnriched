@@ -276,6 +276,34 @@ Open-Meteo baseline for the same coordinates/timestamps (rounding only).
 - Network access to `nominatim.openstreetmap.org` and `archive-api.open-meteo.com` at call
   time (no API key needed for either)
 
+## Enrich a CSV and report the gaps (PAIF)
+
+```bash
+pyweatherenriched enrich deliveries.csv --out enriched.csv \
+  --dataset raw_deliveries --paif weather.paif.json
+```
+
+Rows that cannot be enriched keep empty weather columns, so the gaps are
+reported instead of passing silently. `--paif` writes PAIF 1.0, the finding
+format of the Data Pipeline Reliability & Quality family:
+
+* Counts per run (`input`, `output`, `rejected`) and checks: `nullability`
+  (every row got weather), `counts` (as many rows out as in), `freshness`
+  (no timestamp newer than the archive, which lags about five days).
+* One finding per kind of failure, with row numbers:
+  `WEATHER.LOCATION.UNRESOLVED`, `WEATHER.TIMESTAMP.INVALID`,
+  `WEATHER.TIMESTAMP.FUTURE`, `WEATHER.DATA.NOT_YET_AVAILABLE`,
+  `WEATHER.DATA.MISSING`, `WEATHER.SOURCE.UNREACHABLE`, and
+  `WEATHER.ENRICH.FAILURE_RATE` (high) above `--max-failure-rate`
+  (default 0.05).
+* Locations are never copied into the report: they can be home addresses.
+* Exit codes: 0 ok, 1 a finding at `--fail-on` (default `high`), 2 bad input.
+
+From Python, `enrich_dataframe(...)` leaves the same failures in
+`result.attrs["enrichment_errors"]` (`{"row", "error"}` per failed row), and
+`WeatherEnricher.enrich_batch` now returns the real error message for a
+failed row instead of "Enrichment failed".
+
 ## Documentation
 
 - [BUILD.md](BUILD.md) — wheel-building/release details.

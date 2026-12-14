@@ -116,10 +116,13 @@ impl PyWeatherEnricher {
                     dict.set_item("timestamp", result.timestamp)?;
                     results.push(dict.into_any().unbind());
                 }
-                Err(_) => {
+                Err(e) => {
+                    // Keep the real reason: callers classify failures (bad
+                    // timestamp, unknown place, service down) from it.
                     let dict = pyo3::types::PyDict::new(py);
                     dict.set_item("location", location)?;
-                    dict.set_item("error", "Enrichment failed")?;
+                    dict.set_item("timestamp", timestamp)?;
+                    dict.set_item("error", e.to_string())?;
                     results.push(dict.into_any().unbind());
                 }
             }

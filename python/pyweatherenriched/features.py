@@ -43,7 +43,9 @@ def enrich_dataframe(
     `latitude`, `longitude`, `temperature`, `humidity`, and `condition`
     columns appended, aligned by row. Rows whose lookup failed (unresolvable
     location, upstream error, ...) get `NaN`/`None` in the new columns
-    rather than raising, so one bad row doesn't lose an entire batch.
+    rather than raising, so one bad row doesn't lose an entire batch. The
+    failures are not silent: ``result.attrs["enrichment_errors"]`` lists
+    ``{"row": <position>, "error": <reason>}`` for each of them.
 
     Example
     -------
@@ -78,6 +80,11 @@ def enrich_dataframe(
     out["temperature"] = pd.Series(temperature, index=out.index, dtype="float64")
     out["humidity"] = pd.Series(humidity, index=out.index, dtype="float64")
     out["condition"] = pd.Series(condition, index=out.index, dtype="object")
+    out.attrs["enrichment_errors"] = [
+        {"row": position, "error": str(r.get("error") or "no weather returned")}
+        for position, r in enumerate(results)
+        if r.get("error") is not None or r.get("temperature") is None
+    ]
     return out
 
 
