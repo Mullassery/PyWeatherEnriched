@@ -14,19 +14,40 @@ see `docs/internal/ROADMAP_HONEST.md` for detail.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-14
+
 ### Added
+- `pyweatherenriched enrich IN.csv --out OUT.csv [--paif PATH]`, the first command-line entry
+  point: adds observed weather and reports gaps as PAIF (input/output/rejected counts,
+  nullability, counts and freshness checks, one finding per kind of failure, and a
+  `--max-failure-rate` gate). Row numbers only; locations stay out of the report. Part of the Data Pipeline Reliability & Quality family: findings are written as PAIF 1.0, the family's shared format, and with `PAIF_OUTPUT_DIR` set a copy goes to the family's inbox, where PyTaskWireCheck merges them.
 - Python bindings for GeoJSON-backed `VegetationLayer`, `SoilLayer`, and
   `FloodRiskLayer`; missing tiles/properties raise real errors.
+- `.github/workflows/tests.yml`: a `rust` CI job running `cargo fmt
+  --check`, `cargo clippy --lib -- -D warnings`, and `cargo test --lib`
+  — previously CI only ran `pytest`, with no Rust lint/test gate at all
+  despite this being a majority-Rust codebase.
+- `.github/workflows/audit.yml`: a new dependency/vulnerability-scanning
+  workflow (`cargo-audit` via `rustsec/audit-check`, plus `pip-audit`),
+  on push/PR/weekly schedule.
+- `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `docs/internal/ROADMAP_HONEST.md` (new).
 
-### Changed
-- Refreshed the lockfile for `rustls-webpki`, `webpki-roots`, and `tokio`;
-  `cargo audit` is clean.
-
-### Removed
-- Deleted seven orphaned Rust source files (~1,631 lines) that were never
-  declared in `src/lib.rs`, compiled, tested, or exposed to Python.
-
+- `lapse_rate_adjustment()` / `terrain_roughness()` exposed from the Rust geospatial core;
+  covered by Rust and Python tests.
+- `ReverseGeocoder(base_path, file_pattern="{lat}_{lon}.geojson", cache_enabled=True)` and
+  `UrbanHeatIsland(base_path, file_pattern="{lat}_{lon}.geojson")` exposed from Python.
+  They read real OSM GeoJSON tiles from an explicit local directory and raise
+  `FileNotFoundError`/`RuntimeError` when the tile is missing or lacks usable data;
+  coordinates outside valid ranges raise `ValueError`. Buildings density/UHI remains a
+  formula-based estimate from real OSM footprints, not an observation. Covered by Rust
+  wrapper tests and `tests/test_geospatial_services.py`. Still **not** exposed: SRTM
+  tile lookup and commercial reverse-geocoding providers (`src/geospatial/optional.rs`).
 ### Fixed
+- A release with no PyPI publishing method configured (no `PYPI_API_TOKEN` secret, no trusted
+  publisher) now fails, saying what is missing. Before, it passed green with nothing on PyPI.
+- `enrich_batch` replaced every failure's reason with "Enrichment failed"; it returns the real
+  error. `enrich_dataframe` left failed rows as NaN with no record; failures are now in
+  `result.attrs["enrichment_errors"]`.
 - `src/enhanced_cache.rs:397`: `EnhancedCache::stats()` used
   `self.stats.lock().unwrap()`, which would panic on top of a prior panic
   if the mutex were ever poisoned. Changed to
@@ -86,30 +107,13 @@ see `docs/internal/ROADMAP_HONEST.md` for detail.
 - `README.md`: corrected the documented Rust unit test count from 32 to
   the actual, currently-passing 39.
 
-### Added
-- `.github/workflows/tests.yml`: a `rust` CI job running `cargo fmt
-  --check`, `cargo clippy --lib -- -D warnings`, and `cargo test --lib`
-  — previously CI only ran `pytest`, with no Rust lint/test gate at all
-  despite this being a majority-Rust codebase.
-- `.github/workflows/audit.yml`: a new dependency/vulnerability-scanning
-  workflow (`cargo-audit` via `rustsec/audit-check`, plus `pip-audit`),
-  on push/PR/weekly schedule.
-- `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `docs/internal/ROADMAP_HONEST.md` (new).
+### Changed
+- Refreshed the lockfile for `rustls-webpki`, `webpki-roots`, and `tokio`;
+  `cargo audit` is clean.
 
-## [Unreleased]
-
-### Added
-- `lapse_rate_adjustment()` / `terrain_roughness()` exposed from the Rust geospatial core;
-  covered by Rust and Python tests.
-- `ReverseGeocoder(base_path, file_pattern="{lat}_{lon}.geojson", cache_enabled=True)` and
-  `UrbanHeatIsland(base_path, file_pattern="{lat}_{lon}.geojson")` exposed from Python.
-  They read real OSM GeoJSON tiles from an explicit local directory and raise
-  `FileNotFoundError`/`RuntimeError` when the tile is missing or lacks usable data;
-  coordinates outside valid ranges raise `ValueError`. Buildings density/UHI remains a
-  formula-based estimate from real OSM footprints, not an observation. Covered by Rust
-  wrapper tests and `tests/test_geospatial_services.py`. Still **not** exposed: SRTM
-  tile lookup, vegetation/soil/flood-risk layers, and commercial reverse-geocoding
-  providers (`src/geospatial/optional.rs`).
+### Removed
+- Deleted seven orphaned Rust source files (~1,631 lines) that were never
+  declared in `src/lib.rs`, compiled, tested, or exposed to Python.
 
 ## [0.7.2] - 2026-10-18
 

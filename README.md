@@ -70,7 +70,7 @@ weather into an ML pipeline.
 
 ## Project status
 
-**Beta.** Version 0.7.0. The Python-facing geocoding, historical weather, caching,
+**Beta.** Version 0.8.0. The Python-facing geocoding, historical weather, caching,
 feature-engineering, and local-tile reverse-geocoding/UHI paths are real and tested;
 the remaining Rust building blocks above are implemented but not exposed. Changes are
 tracked in [CHANGELOG.md](CHANGELOG.md); see also
