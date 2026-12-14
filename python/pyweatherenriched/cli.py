@@ -9,6 +9,8 @@ import argparse
 import sys
 from typing import Any, Optional, Sequence
 
+from pyweatherenriched import _family
+
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -51,6 +53,9 @@ def _parser() -> argparse.ArgumentParser:
         default="high",
         help="With --paif: exit 1 when a finding is at least this severe (default: high)",
     )
+    family_parser = sub.add_parser("family", help=_family.HELP)
+    _family.configure_parser(family_parser)
+
     return parser
 
 
@@ -61,6 +66,8 @@ def _error(message: str) -> int:
 
 def main(argv: Optional[Sequence[str]] = None, enricher: Any = None) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "family":
+        return _family.run_args(args, "PyWeatherEnriched")
     if not 0.0 <= args.max_failure_rate <= 1.0:
         return _error(f"--max-failure-rate must be between 0 and 1, got {args.max_failure_rate}")
     if not args.paif and (

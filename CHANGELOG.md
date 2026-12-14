@@ -17,6 +17,11 @@ see `docs/internal/ROADMAP_HONEST.md` for detail.
 ## [0.8.0] - 2026-12-14
 
 ### Added
+- `pyweatherenriched family [--json] [--inbox DIR] [--no-probe]`: which tools of the Data Pipeline
+  Reliability & Quality family are installed (versions, what each covers, and any found on
+  `PATH` that cannot run), which pipeline phases none of them covers, and each tool's newest
+  report in the findings inbox. Every PAIF report carries the same view under
+  `provenance.family` (`PAIF_FAMILY=0` leaves it out).
 - `pyweatherenriched enrich IN.csv --out OUT.csv [--paif PATH]`, the first command-line entry
   point: adds observed weather and reports gaps as PAIF (input/output/rejected counts,
   nullability, counts and freshness checks, one finding per kind of failure, and a
