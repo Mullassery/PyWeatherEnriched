@@ -2,10 +2,19 @@
 
 **Real geocoding + real historical weather, wired into a Rust core with pandas/numpy climate feature engineering on top.**
 
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![PyPI](https://img.shields.io/pypi/v/pyweatherenriched)](https://pypi.org/project/pyweatherenriched/)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue)](https://www.python.org)
-[![Tests](../PyWeatherEnriched/actions/workflows/tests.yml/badge.svg)](../PyWeatherEnriched/actions/workflows/tests.yml)
+<!-- badges:start -->
+[![PyPI Version](https://img.shields.io/pypi/v/pyweatherenriched?logo=pypi&logoColor=white)](https://pypi.org/project/pyweatherenriched/)
+[![PyPI Downloads](https://img.shields.io/pypi/dm/pyweatherenriched?label=downloads%2Fmonth&logo=pypi&logoColor=white)](https://pypistats.org/packages/pyweatherenriched)
+[![Python Versions](https://img.shields.io/pypi/pyversions/pyweatherenriched?logo=python&logoColor=white)](https://pypi.org/project/pyweatherenriched/)
+[![License](https://img.shields.io/github/license/Mullassery/PyWeatherEnriched)](https://github.com/Mullassery/PyWeatherEnriched/blob/master/LICENSE)
+
+[![CI](https://github.com/Mullassery/PyWeatherEnriched/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/Mullassery/PyWeatherEnriched/actions/workflows/tests.yml)
+
+[![GitHub Stars](https://img.shields.io/github/stars/Mullassery/PyWeatherEnriched?style=social)](https://github.com/Mullassery/PyWeatherEnriched/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/Mullassery/PyWeatherEnriched?style=social)](https://github.com/Mullassery/PyWeatherEnriched/forks)
+[![Last Commit](https://img.shields.io/github/last-commit/Mullassery/PyWeatherEnriched)](https://github.com/Mullassery/PyWeatherEnriched/commits/master)
+[![Open Issues](https://img.shields.io/github/issues/Mullassery/PyWeatherEnriched)](https://github.com/Mullassery/PyWeatherEnriched/issues)
+<!-- badges:end -->
 
 ## What it is
 
