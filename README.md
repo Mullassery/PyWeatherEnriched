@@ -85,6 +85,19 @@ the remaining Rust building blocks above are implemented but not exposed. Change
 tracked in [CHANGELOG.md](CHANGELOG.md); see also
 [`docs/internal/ROADMAP_HONEST.md`](docs/internal/ROADMAP_HONEST.md).
 
+## What is tested
+
+**Well**: automated tests run the real code, including failures, against the real database or service it needs. **Partly**: only some paths are tested, or a local stand-in replaces the outside service. **No**: no automated test runs it. Try anything not marked **Well** with your own setup before you rely on it.
+
+| Area | Tested | How | Not tested |
+|---|---|---|---|
+| Feature building | **Well** | Python tests | No known gap |
+| Memory and SQLite cache | **Well** | Rust and Python tests | No known gap |
+| Failed lookups | **Well** | Rust tests with failing servers | No known gap |
+| Weather and places | **Partly** | Stand-ins in Rust, and the live Open-Meteo and Nominatim services when there is a connection | Long outages, and limits on many requests |
+
+Last checked: 2026-12-23.
+
 ## Installation
 
 ```bash
