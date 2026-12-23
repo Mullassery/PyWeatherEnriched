@@ -111,6 +111,10 @@ impl GeoDataLoader for RedisLoader {
     }
 }
 
+/// How long one tile download may take, connection included.
+const HTTP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+const HTTP_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Load from HTTP endpoint with optional local cache
 pub struct HttpLoader {
     base_url: String,
@@ -125,67 +129,98 @@ impl HttpLoader {
         file_pattern: String,
         local_cache_path: Option<std::path::PathBuf>,
     ) -> Self {
+        // Without a timeout a stalled server blocks the caller forever.
+        // (Building only fails where Client::new() would panic too.)
+        let client = reqwest::blocking::Client::builder()
+            .timeout(HTTP_TIMEOUT)
+            .connect_timeout(HTTP_CONNECT_TIMEOUT)
+            .build()
+            .expect("failed to build the HTTP client");
         HttpLoader {
             base_url,
             file_pattern,
             local_cache_path,
-            client: reqwest::blocking::Client::new(),
+            client,
         }
     }
 
-    fn format_url(&self, tile_id: &str) -> String {
+    fn filename(&self, tile_id: &str) -> String {
         let parts: Vec<&str> = tile_id.split('_').collect();
         let lat = parts.first().copied().unwrap_or("0");
         let lon = parts.get(1).copied().unwrap_or("0");
 
-        let filename = self
-            .file_pattern
+        self.file_pattern
             .replace("{lat}", lat)
-            .replace("{lon}", lon);
+            .replace("{lon}", lon)
+    }
 
-        format!("{}{}", self.base_url, filename)
+    fn format_url(&self, tile_id: &str) -> String {
+        format!("{}{}", self.base_url, self.filename(tile_id))
+    }
+
+    /// Write `data` to `path` via a temporary file and a rename, so a crash
+    /// or a concurrent reader never sees a partly written tile.
+    fn write_cache_file(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+        use std::io::Write;
+
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+        let dir = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+        std::fs::create_dir_all(dir)?;
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let tmp = dir.join(format!(
+            ".{}.{}.{}.tmp",
+            name,
+            std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let written = (|| {
+            let mut file = std::fs::File::create(&tmp)?;
+            file.write_all(data)?;
+            file.sync_all()?;
+            std::fs::rename(&tmp, path)
+        })();
+        if written.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        written
     }
 }
 
 impl GeoDataLoader for HttpLoader {
     fn get_tile(&self, tile_id: &str) -> Result<Vec<u8>> {
-        // Try local cache first
-        if let Some(cache_path) = &self.local_cache_path {
-            let parts: Vec<&str> = tile_id.split('_').collect();
-            let lat = parts.first().copied().unwrap_or("0");
-            let lon = parts.get(1).copied().unwrap_or("0");
-            let filename = self
-                .file_pattern
-                .replace("{lat}", lat)
-                .replace("{lon}", lon);
-            let cache_file = cache_path.join(&filename);
+        let cache_file = self
+            .local_cache_path
+            .as_ref()
+            .map(|cache_path| cache_path.join(self.filename(tile_id)));
 
+        // Try local cache first
+        if let Some(cache_file) = &cache_file {
             if cache_file.exists() {
-                return std::fs::read(&cache_file)
+                return std::fs::read(cache_file)
                     .map_err(|e| anyhow::anyhow!("Failed to read cache: {}", e));
             }
         }
 
-        // Download from HTTP
+        // Download from HTTP. A 404 or 500 is an error, not tile bytes:
+        // otherwise the error page would be cached and served for good,
+        // and HybridLoader would never try its next source.
         let url = self.format_url(tile_id);
-        let response = self.client.get(&url).send()?;
-        let data = response.bytes()?;
+        let response = self
+            .client
+            .get(&url)
+            .send()
+            .map_err(|e| anyhow::anyhow!("Failed to download {}: {}", url, e))?
+            .error_for_status()
+            .map_err(|e| anyhow::anyhow!("Failed to download {}: {}", url, e))?;
+        let data = response
+            .bytes()
+            .map_err(|e| anyhow::anyhow!("Failed to download {}: {}", url, e))?;
 
-        // Save to local cache if configured
-        if let Some(cache_path) = &self.local_cache_path {
-            let parts: Vec<&str> = tile_id.split('_').collect();
-            let lat = parts.first().copied().unwrap_or("0");
-            let lon = parts.get(1).copied().unwrap_or("0");
-            let filename = self
-                .file_pattern
-                .replace("{lat}", lat)
-                .replace("{lon}", lon);
-            let cache_file = cache_path.join(&filename);
-
-            if let Some(parent) = cache_file.parent() {
-                std::fs::create_dir_all(parent).ok();
-            }
-            let _ = std::fs::write(&cache_file, &data);
+        // Save to local cache if configured. A failed write only costs a
+        // later re-download, so it does not fail this call.
+        if let Some(cache_file) = &cache_file {
+            let _ = Self::write_cache_file(cache_file, &data);
         }
 
         Ok(data.to_vec())
@@ -273,5 +308,87 @@ pub fn create_loader(source: &DataSource) -> Result<Arc<dyn GeoDataLoader>> {
             Ok(Arc::new(HybridLoader::new(loaders)))
         }
         _ => Err(anyhow::anyhow!("S3/GCS loaders not yet implemented")),
+    }
+}
+
+#[cfg(test)]
+mod http_loader_tests {
+    use super::*;
+
+    struct Fixed(&'static [u8]);
+
+    impl GeoDataLoader for Fixed {
+        fn get_tile(&self, _tile_id: &str) -> Result<Vec<u8>> {
+            Ok(self.0.to_vec())
+        }
+        fn get_vector(&self, _tile_id: &str) -> Result<String> {
+            Ok(String::from_utf8_lossy(self.0).into_owned())
+        }
+        fn preload(&self, _tile_ids: &[&str]) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn an_error_status_is_an_error_and_is_not_cached() {
+        let mut server = mockito::Server::new();
+        let missing = server
+            .mock("GET", "/tiles/40_-74.tif")
+            .with_status(404)
+            .with_body("<html>Not Found</html>")
+            .expect(2)
+            .create();
+        let cache = tempfile::tempdir().unwrap();
+        let loader = HttpLoader::new(
+            format!("{}/tiles/", server.url()),
+            "{lat}_{lon}.tif".to_string(),
+            Some(cache.path().to_path_buf()),
+        );
+
+        assert!(loader.get_tile("40_-74").is_err());
+        assert!(!cache.path().join("40_-74.tif").exists());
+        // Still not cached: the next call asks the server again.
+        assert!(loader.get_tile("40_-74").is_err());
+        missing.assert();
+    }
+
+    #[test]
+    fn a_good_tile_is_cached_and_served_from_the_cache() {
+        let mut server = mockito::Server::new();
+        let tile = server
+            .mock("GET", "/tiles/1_2.tif")
+            .with_status(200)
+            .with_body([7u8, 8, 9])
+            .expect(1)
+            .create();
+        let cache = tempfile::tempdir().unwrap();
+        let loader = HttpLoader::new(
+            format!("{}/tiles/", server.url()),
+            "{lat}_{lon}.tif".to_string(),
+            Some(cache.path().to_path_buf()),
+        );
+
+        assert_eq!(loader.get_tile("1_2").unwrap(), vec![7, 8, 9]);
+        assert_eq!(
+            std::fs::read(cache.path().join("1_2.tif")).unwrap(),
+            vec![7, 8, 9]
+        );
+        assert_eq!(loader.get_tile("1_2").unwrap(), vec![7, 8, 9]);
+        tile.assert();
+        // Only the tile itself is left in the cache folder (no temp files).
+        assert_eq!(std::fs::read_dir(cache.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn hybrid_falls_through_to_the_next_source_on_an_http_error() {
+        let mut server = mockito::Server::new();
+        let _down = server.mock("GET", "/t/5_6.tif").with_status(503).create();
+        let http = HttpLoader::new(
+            format!("{}/t/", server.url()),
+            "{lat}_{lon}.tif".to_string(),
+            None,
+        );
+        let hybrid = HybridLoader::new(vec![Arc::new(http), Arc::new(Fixed(b"fallback"))]);
+        assert_eq!(hybrid.get_tile("5_6").unwrap(), b"fallback".to_vec());
     }
 }
