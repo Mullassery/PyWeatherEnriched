@@ -73,9 +73,6 @@ weather into an ML pipeline.
   `risk_score`/`risk_category`). Missing tiles or required properties raise an error
   rather than fabricating values. Google Maps/USPS reverse geocoding remain
   unimplemented; the OSM/Nominatim path is the supported one.
-- **Not fully covered by `cargo test`.** Plain `cargo test` (without `--lib`) currently
-  fails to compile because a stale integration test references source files not declared as
-  `mod`s in `src/lib.rs`. Use `cargo test --lib`.
 
 ## Project status
 
